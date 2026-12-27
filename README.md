@@ -500,3 +500,42 @@ Boshlang'ich muammolar: yuklar.mijoz_id va kuzatuv.yuk_id foreign key ustunlarid
 Tavsiyalar ustuvorligi: Avval eng ko'p o'qiladigan kuzatuv(yuk_id, vaqt ASC) va yuklar(mijoz_id) INCLUDE (...) indekslarini CONCURRENTLY bilan qo'shish, So'rov A ni bitta LEFT JOIN ... GROUP BY ga o'tkazish va So'rov D da keyset pagination qo'llash tavsiya etiladi; idx_scan = 0 bo'lgan keraksiz indekslar esa DROP INDEX CONCURRENTLY bilan tozalanadi [file-tag: code-generated-file-37b902ad-8fcd-456c-9952-2e31b01c14b9, file-tag: code-generated-file-6174bd79-6336-4b8c-8ed2-07e89e32e8f5].
 
 Partitioning qarori (kuzatuv): Vaqt bo'yicha RANGE partitioning va DETACH PARTITION orqali arxivlash qulay, lekin faqat bitta yuk_id bo'yicha nuqtaviy qidiruvlarda qo'shimcha bo'lim tekshiruvlari tufayli kutilgan darajada tezlashuv bermasligi mumkin — qaror real o'lchov bilan tasdiqlanishi kerak [file-tag: code-generated-file-37b902ad-8fcd-456c-9952-2e31b01c14b9, file-tag: code-generated-file-6174bd79-6336-4b8c-8ed2-07e89e32e8f5].
+Fikr-mulohaza tushunarli — kichik iteratsiyalar (commitlar soni), hisobotni ko'rinadigan/to'liq shaklda taqdim etish, A–E so'rovlarni tuzatish va qayta o'lchash tafsilotlari hamda partitioning qarorining EXPLAIN bilan isboti bo'yicha ko'rsatilgan kamchiliklarni bartaraf etish uchun ishlarni bosqichma-bosqich kuchaytirish mumkin.
+
+1. Commitlar va iteratsiyalarni bosqichma-bosqich ajratish
+Topshiriqni bitta ulkan o'zgarishda emas, balki mantiqiy iteratsiyalarga bo'lib yuritish loyiha rivojini aniq ko'rsatadi:
+
+1-iteratsiya: Sxema (mijozlar, yuklar, kuzatuv), generate_series ma'lumotlari, 3 ta ataylab keraksiz indeks va ANALYZE.   
+capstone_performance_audit.sql
+
+2-iteratsiya: Katalog audit so'rovlari (hajmlar, seq_scan, indekssiz FK lar, idx_scan = 0 indekslar, cache hit va dead tuple/bloat).   
+capstone_audit_hisoboti.md
++ 1
+
+3-iteratsiya: A–E so'rovlarning boshlang'ich EXPLAIN (ANALYZE, BUFFERS) o'lchovlari va har birini alohida tuzatib qayta o'lchash.   
+capstone_audit_hisoboti.md
++ 1
+
+4-iteratsiya: kuzatuv jadvali uchun RANGE partitioning qarori, EXPLAIN pruning isboti, topilmalar/tavsiyalar jadvali va produksiya chiqarish rejasi.   
+capstone_audit_hisoboti.md
++ 1
+
+2. Hisobot faylining repo ichida aniq joylashishi
+Tekshiruvchi fayllarni oson topishi uchun yakuniy .sql fayl (capstone_performance_audit.sql) ichidagi batafsil izohlardan tashqari, alohida README.md yoki capstone_audit_hisoboti.md faylini ham repo ildizida saqlash maqsadga muvofiq.   
+capstone_audit_hisoboti.md
++ 1
+
+Har bir EXPLAIN (ANALYZE, BUFFERS) blokidan keyin OLDIN va KEYIN ko'rsatkichlarini (actual time, Execution Time, Buffers: shared hit/read, rows vs actual rows) alohida-alohida yozib borish lozim.   
+capstone_audit_hisoboti.md
++ 1
+
+3. So'rovlar (A–E) va partitioning isbotini kuchaytirish
+A–E so'rovlar: Har bir so'rov uchun avval muammo sababi, keyin alohida DDL/SQL o'zgarishi va undan keyingi yangi EXPLAIN (ANALYZE, BUFFERS) hamda pg_relation_size qiymatlari keltirilishi kerak.   
+capstone_audit_hisoboti.md
++ 1
+
+Partitioning (kuzatuv): Qaror (RANGE bo'yicha vaqt ustuni va DETACH PARTITION bilan arxivlash) yozilgach, pruning ishlagan so'rov rejasi (Subplans Removed yoki faqat bitta bo'lim skanerlanishi) va kalitga funksiya qo'llanganda pruning buzilishi yonma-yon ko'rsatilishi lozim.   
+hodisalar_partition_arxiv.sql
++ 2
+
+Qaysi qismni (masalan, A–E so'rovlarning batafsil OLDIN/KEYIN tahlilini, partitioning EXPLAIN isbotini yoki git commit rejasini) birinchi navbatda to'ldirib beray?
